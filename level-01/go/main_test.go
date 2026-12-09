@@ -1,17 +1,5 @@
 package main
 
-// help bagaimana cara file ini bisa baca paymentHandler() dari main.go?
-// Jawaban: Karena file ini berada di package yang sama dengan main.go, sehingga bisa mengakses fungsi paymentHandler() secara langsung tanpa perlu import.
-
-// saya menjalankan ini error go test -v -count=1 ./level-01/go/main_test.go
-// # command-line-arguments [command-line-arguments.test]
-// jawaban: Error ini muncul karena file main_test.go tidak memiliki package yang sama dengan main.go. Untuk memperbaikinya, pastikan kedua file berada dalam package yang sama, misalnya package main. Jika sudah berada dalam package yang sama, maka fungsi paymentHandler() dapat diakses langsung dari main_test.go tanpa perlu import tambahan.
-
-// package yang sama tu gimana? package yang sama maksudnya kedua file berada dalam folder yang sama dan memiliki deklarasi package yang sama di bagian atas file. Misalnya, jika main.go memiliki deklarasi `package main`, maka main_test.go juga harus memiliki deklarasi `package main`. Dengan begitu, kedua file akan berada dalam package yang sama dan dapat saling mengakses fungsi dan variabel yang dideklarasikan di dalamnya.
-
-// kan udah itu dipaling atas?
-// jawaban: Ya, deklarasi package sudah ada di bagian atas file main_test.go. Pastikan juga bahwa kedua file berada dalam folder yang sama. Jika masih mengalami error, coba jalankan perintah `go test` dari direktori yang sama dengan kedua file tersebut, atau pastikan tidak ada kesalahan penamaan file atau folder.
-
 import (
 	"encoding/json"
 	"net/http"
@@ -21,36 +9,113 @@ import (
 )
 
 func TestPaymentHandler(t *testing.T) {
-	// TODO 1: Create POST request with JSON body
-	jsonBody := `{"amount":`
-	req, _ := http.NewRequest("POST", "/payments/validate", strings.NewReader(jsonBody))
-	req.Header.Set("Content-Type", "application/json")
-
-	// TODO 2: Create response recorder
-	rr := httptest.NewRecorder()
-
-	// TODO 3: Execute paymentHandler()
-	paymentHandler(rr, req)
-	responseBody := rr.Body.String()
-
-	// TODO 4: Assert HTTP status code
-	if rr.Code != http.StatusOK {
-		t.Errorf("Expected status code %d, got %d. Response body: %s", http.StatusOK, rr.Code, responseBody)
+	tests := []struct {
+		name           string
+		body           string
+		expectedStatus int
+		expectedValid  bool
+		expectedError  string
+	}{
+		// TODO 1: Define test cases
+		{
+			name:           "Valid payment",
+			body:           `{"amount": 15000, "balance": 50000}`,
+			expectedStatus: http.StatusOK,
+			expectedValid:  true,
+			expectedError:  "",
+		},
+		{
+			name:           "Invalid amount",
+			body:           `{"amount": 0, "balance": 50000}`,
+			expectedStatus: http.StatusBadRequest,
+			expectedValid:  false,
+			expectedError:  "INVALID_AMOUNT",
+		},
+		{
+			name:           "Below minimum",
+			body:           `{"amount": 9999, "balance": 50000}`,
+			expectedStatus: http.StatusBadRequest,
+			expectedValid:  false,
+			expectedError:  "BELOW_MINIMUM",
+		},
+		{
+			name:           "Minimum boundary",
+			body:           `{"amount": 10000, "balance": 50000}`,
+			expectedStatus: http.StatusOK,
+			expectedValid:  true,
+			expectedError:  "",
+		},
+		{
+			name:           "Insufficient balance",
+			body:           `{"amount": 60000, "balance": 50000}`,
+			expectedStatus: http.StatusBadRequest,
+			expectedValid:  false,
+			expectedError:  "INSUFFICIENT_BALANCE",
+		},
+		{
+			name:           "Invalid JSON",
+			body:           `{"amount": 60000, "balance": 50000`,
+			expectedStatus: http.StatusBadRequest,
+			expectedValid:  false,
+			expectedError:  "INVALID_JSON",
+		},
+		{
+			name:           "Malformed JSON",
+			body:           "abc",
+			expectedStatus: http.StatusBadRequest,
+			expectedValid:  false,
+			expectedError:  "INVALID_JSON",
+		},
 	}
 
-	// TODO 5: Decode response JSON
-	var response map[string]any
-	err := json.NewDecoder(rr.Body).Decode(&response)
-	if err != nil {
-		t.Errorf("Failed to decode response JSON: %v", err)
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// TODO 2: Create POST request with JSON body
+			req, _ := http.NewRequest("POST", "/payments/validate", strings.NewReader(tt.body))
+			req.Header.Set("Content-Type", "application/json")
 
-	// TODO 6: Assert value AND type of "valid"
-	valid, ok := response["valid"]
-	if !ok {
-		t.Error("Expected 'valid' field in response")
-	}
-	if valid != true {
-		t.Errorf("Expected 'valid' to be true, got %v. response: %s", valid, responseBody)
+			// TODO 3: Create response recorder
+			rr := httptest.NewRecorder()
+
+			// TODO 4: Execute paymentHandler()
+			paymentHandler(rr, req)
+			responseBody := rr.Body.String()
+
+			// TODO 5: Assert HTTP status code
+			if rr.Code != tt.expectedStatus {
+				t.Errorf("Expected status code %d, got %d. Response body: %s", tt.expectedStatus, rr.Code, responseBody)
+			}
+
+			// TODO 6: Decode response JSON
+			var response map[string]any
+			err := json.NewDecoder(rr.Body).Decode(&response)
+			if err != nil {
+				t.Errorf("Failed to decode response JSON: %v", err)
+			}
+
+			// TODO 7: Assert value AND type of "valid"
+			valid, ok := response["valid"]
+			if !ok {
+				t.Error("Expected 'valid' field in response")
+			}
+			if valid != tt.expectedValid {
+				t.Errorf("Expected 'valid' to be %v, got %v. response: %s", tt.expectedValid, valid, responseBody)
+			}
+
+			// TODO 8: Assert value AND type of "error" if expectedError is not empty
+			if tt.expectedError != "" {
+				if response["error"] != tt.expectedError {
+					t.Errorf(
+						"Expected error %s, got %v",
+						tt.expectedError,
+						response["error"],
+					)
+				}
+			} else {
+				if _, exists := response["error"]; exists {
+					t.Error("Unexpected error field")
+				}
+			}
+		})
 	}
 }
